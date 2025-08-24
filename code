@@ -1,0 +1,128 @@
+void superHex() {
+    // Config màn hình
+    const int centerX = 64;   // 128/2
+    const int centerY = 80;   // 160/2
+    const int radiusMax = 70; // bán kính tối đa (chừa viền)
+    const int sides = 6;      // số cạnh (lục giác)
+    
+    // Level speed
+    float wallSpeed[3] = {1.0, 2.0, 3.0};  
+    const char* levelName[3] = {"EASY", "NORMAL", "HARD"};
+    int level = 0;
+
+    // --- MENU CHỌN LEVEL ---
+    bool choosing = true;
+    while (choosing) {
+        tft.fillScreen(ST77XX_BLACK);
+        tft.setCursor(15, 60);
+        tft.setTextColor(ST77XX_WHITE);
+        tft.setTextSize(2);
+        tft.print("SELECT LEVEL");
+
+        tft.setCursor(30, 100);
+        tft.setTextColor(ST77XX_GREEN);
+        tft.setTextSize(2);
+        tft.print(levelName[level]);
+
+        delay(100);
+
+        if (digitalRead(BTN_LEFT) == LOW) {
+            level = (level + 2) % 3; // quay ngược
+            delay(200);
+        }
+        if (digitalRead(BTN_RIGHT) == LOW) {
+            level = (level + 1) % 3; // quay xuôi
+            delay(200);
+        }
+        if (digitalRead(BTN_ACTION) == LOW) {
+            choosing = false; // bắt đầu game
+            delay(300);
+        }
+    }
+
+    // --- PLAYER ---
+    float playerAngle = 0;     
+    float playerSpeed = 0.15; 
+    
+    // --- WALL ---
+    struct Wall {
+        float dist;
+        int gap; // vị trí khe hở
+    };
+    const int maxWalls = 10;
+    Wall walls[maxWalls];
+    int wallCount = 0;
+
+    // --- GAME LOOP ---
+    bool running = true;
+    unsigned long lastFrame = millis();
+
+    while (running) {
+        // khống chế FPS ~30
+        if (millis() - lastFrame < 33) continue;
+        lastFrame = millis();
+
+        tft.fillScreen(ST77XX_BLACK);
+
+        // ---- Input ----
+        if (digitalRead(BTN_LEFT) == LOW)  playerAngle -= playerSpeed;
+        if (digitalRead(BTN_RIGHT) == LOW) playerAngle += playerSpeed;
+        if (playerAngle < 0) playerAngle += TWO_PI;
+        if (playerAngle > TWO_PI) playerAngle -= TWO_PI;
+
+        // ---- Spawn Wall ----
+        if (random(0, 100) < 5 && wallCount < maxWalls) {
+            walls[wallCount].dist = radiusMax;
+            walls[wallCount].gap  = random(0, sides);
+            wallCount++;
+        }
+
+        // ---- Update & Draw Walls ----
+        for (int i = 0; i < wallCount; i++) {
+            walls[i].dist -= wallSpeed[level];
+            if (walls[i].dist <= 0) {
+                // remove wall
+                for (int j = i; j < wallCount - 1; j++) walls[j] = walls[j+1];
+                wallCount--;
+                i--;
+                continue;
+            }
+
+            // Vẽ lục giác trừ khe hở
+            for (int s = 0; s < sides; s++) {
+                if (s == walls[i].gap) continue;
+                float a1 = (TWO_PI / sides) * s;
+                float a2 = (TWO_PI / sides) * (s+1);
+                int x1 = centerX + cos(a1) * walls[i].dist;
+                int y1 = centerY + sin(a1) * walls[i].dist;
+                int x2 = centerX + cos(a2) * walls[i].dist;
+                int y2 = centerY + sin(a2) * walls[i].dist;
+                tft.drawLine(x1, y1, x2, y2, ST77XX_WHITE);
+            }
+
+            // ---- Collision check ----
+            int playerSector = (int)(playerAngle / (TWO_PI / sides));
+            if (walls[i].dist < 15 && playerSector != walls[i].gap) {
+                running = false; // Game Over
+            }
+        }
+
+        // ---- Draw Player ----
+        int px = centerX + cos(playerAngle) * 12;
+        int py = centerY + sin(playerAngle) * 12;
+        tft.fillTriangle(
+            centerX + cos(playerAngle) * 5, centerY + sin(playerAngle) * 5,
+            px + cos(playerAngle + 0.3) * 5, py + sin(playerAngle + 0.3) * 5,
+            px + cos(playerAngle - 0.3) * 5, py + sin(playerAngle - 0.3) * 5,
+            ST77XX_GREEN
+        );
+    }
+
+    // --- GAME OVER SCREEN ---
+    tft.fillScreen(ST77XX_BLACK);
+    tft.setCursor(20, 70);
+    tft.setTextColor(ST77XX_RED);
+    tft.setTextSize(2);
+    tft.print("GAME OVER");
+    delay(2000);
+}
